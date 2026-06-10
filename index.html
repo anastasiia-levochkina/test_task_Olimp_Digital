@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Знайди свій план</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #f5f5f5;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      padding: 20px;
+    }
+
+    .card {
+      background: #fff;
+      border-radius: 12px;
+      padding: 40px;
+      max-width: 480px;
+      width: 100%;
+      box-shadow: 0 2px 16px rgba(0, 0, 0, 0.08);
+    }
+
+    .progress {
+      font-size: 13px;
+      color: #999;
+      margin-bottom: 24px;
+    }
+
+    .progress-bar {
+      height: 4px;
+      background: #eee;
+      border-radius: 4px;
+      margin-top: 8px;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: #6c63ff;
+      border-radius: 4px;
+      transition: width 0.3s ease;
+    }
+
+    h2 {
+      font-size: 20px;
+      color: #1a1a1a;
+      margin-bottom: 24px;
+      line-height: 1.4;
+    }
+
+    .options {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .option {
+      padding: 14px 18px;
+      border: 2px solid #e8e8e8;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 15px;
+      color: #333;
+      transition: border-color 0.2s, background 0.2s;
+      text-align: left;
+      background: #fff;
+    }
+
+    .option:hover {
+      border-color: #6c63ff;
+      background: #f9f8ff;
+    }
+
+    .option.selected {
+      border-color: #6c63ff;
+      background: #f0eeff;
+      color: #6c63ff;
+      font-weight: 500;
+    }
+
+    .btn {
+      margin-top: 28px;
+      width: 100%;
+      padding: 15px;
+      background: #6c63ff;
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+
+    .btn:hover {
+      background: #5a52e0;
+    }
+
+    .btn:disabled {
+      background: #ccc;
+      cursor: not-allowed;
+    }
+
+    /* Result screen */
+    .result {
+      text-align: center;
+    }
+
+    .result .emoji {
+      font-size: 48px;
+      margin-bottom: 16px;
+    }
+
+    .result h2 {
+      font-size: 22px;
+      margin-bottom: 12px;
+    }
+
+    .result p {
+      color: #666;
+      font-size: 15px;
+      line-height: 1.6;
+      margin-bottom: 28px;
+    }
+
+    .result .price {
+      font-size: 32px;
+      font-weight: 700;
+      color: #1a1a1a;
+      margin-bottom: 8px;
+    }
+
+    .result .price span {
+      font-size: 16px;
+      font-weight: 400;
+      color: #999;
+    }
+
+    .hidden {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+
+    <!-- Quiz screen -->
+    <div id="quiz">
+      <div class="progress">
+        Питання <span id="current">1</span> з 3
+        <div class="progress-bar">
+          <div class="progress-fill" id="fill" style="width: 33%"></div>
+        </div>
+      </div>
+
+      <h2 id="question"></h2>
+
+      <div class="options" id="options"></div>
+
+      <button class="btn" id="nextBtn" disabled onclick="nextQuestion()">Далі →</button>
+    </div>
+
+    <!-- Result screen -->
+    <div id="result" class="result hidden">
+      <div class="emoji">🎉</div>
+      <h2>Ваш план підібрано!</h2>
+      <p id="resultText"></p>
+      <div class="price" id="resultPrice"></div>
+      <button class="btn" onclick="goToCheckout()">Оформити підписку</button>
+    </div>
+
+  </div>
+
+  <script>
+    const questions = [
+      {
+        text: "Як би ви описали свій рівень?",
+        options: ["Початківець — тільки починаю", "Середній — вже маю базу", "Досвідчений — хочу прокачатись"]
+      },
+      {
+        text: "Скільки часу на тиждень ви готові приділяти навчанню?",
+        options: ["1–3 години", "4–7 годин", "8+ годин"]
+      },
+      {
+        text: "Яка мета для вас найважливіша?",
+        options: ["Знайти роботу якнайшвидше", "Систематично розвиватись", "Відкрити власний проєкт"]
+      }
+    ];
+
+    // Replace this with your real Stripe Checkout URL
+    const STRIPE_CHECKOUT_URL = "https://buy.stripe.com/test_dRm14p7cj8Z7fE8gy2fMA00";
+
+    const plans = [
+      { label: "Базовий план", price: "$9 / міс", text: "Ідеально для старту. Доступ до базових матеріалів і щотижневих занять." },
+      { label: "Стандарт план", price: "$19 / міс", text: "Збалансований варіант з менторством і завданнями у власному темпі." },
+      { label: "Про план",     price: "$39 / міс", text: "Повний доступ, індивідуальні сесії та пріоритетна підтримка." }
+    ];
+
+    let current = 0;
+    let answers = [];
+
+    function render() {
+      const q = questions[current];
+      document.getElementById("question").textContent = q.text;
+      document.getElementById("current").textContent = current + 1;
+      document.getElementById("fill").style.width = ((current + 1) / 3 * 100) + "%";
+
+      const container = document.getElementById("options");
+      container.innerHTML = "";
+
+      q.options.forEach((text, i) => {
+        const btn = document.createElement("button");
+        btn.className = "option";
+        btn.textContent = text;
+        btn.onclick = () => selectOption(i, btn);
+        container.appendChild(btn);
+      });
+
+      document.getElementById("nextBtn").disabled = true;
+      document.getElementById("nextBtn").textContent = current === 2 ? "Показати результат" : "Далі →";
+    }
+
+    function selectOption(index, el) {
+      document.querySelectorAll(".option").forEach(b => b.classList.remove("selected"));
+      el.classList.add("selected");
+      answers[current] = index;
+      document.getElementById("nextBtn").disabled = false;
+    }
+
+    function nextQuestion() {
+      if (answers[current] === undefined) return;
+
+      if (current < 2) {
+        current++;
+        render();
+      } else {
+        showResult();
+      }
+    }
+
+    function showResult() {
+      // Pick plan based on the last answer (goal question)
+      const planIndex = answers[2];
+      const plan = plans[planIndex];
+
+      document.getElementById("resultText").textContent = plan.text;
+      document.getElementById("resultPrice").innerHTML = plan.price + " <span>після безкоштовного пробного періоду</span>";
+
+      document.getElementById("quiz").classList.add("hidden");
+      document.getElementById("result").classList.remove("hidden");
+    }
+
+    function goToCheckout() {
+      window.location.href = STRIPE_CHECKOUT_URL;
+    }
+
+    render();
+  </script>
+</body>
+</html>
